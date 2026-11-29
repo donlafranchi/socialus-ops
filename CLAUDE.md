@@ -41,4 +41,6 @@ If the store can't be reached, say so and work from the repo docs.
 
 ## Changing the method
 
+A PR is for code, migrations, CI, scripts and agent configuration. Knowledge (a rule, ruling, practice or how-to) goes through the store with `propose`, never a new file or a PR (`practice.code-by-pr-knowledge-by-store`, the PM, 2026-11-29); a PR on a markdown file only moves its content into the store and deletes it.
+
 Branch `process-YYYY-MM-DD-slug`, commit `docs: what`, PR, self-merge when `lint` is green, then copy any changed script into each project that vendors it. To start a new project on the method, copy `scripts/`, `.github/workflows/lint.yml` and `templates/` into its planning repo.
