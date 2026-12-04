@@ -2,6 +2,8 @@
 
 # socialus-ops — the method
 
+> **New rules and concepts:** the reviewed knowledge store v2 content is in `~/Projects/socialus-plan/product/knowledge-v2/` until the store is live (#1558). Read it before deciding anything. Where it differs from the old store, it wins.
+
 How agents build a product with a PM who rules and does not read code. This repo holds how SocialUs is built (`process/`) and how it is run (`operations/`). Its planning lives in `socialus-plan`, its code in `socialus-web`, its design in `socialus-design`.
 
 ## Where the rules are
