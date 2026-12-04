@@ -22,8 +22,9 @@ This repo is read and written by agents, not maintained by people. **A fact live
 - **Not when.** The check has never been seen failing. Marking it claims a guard that does not exist.
 
 ### Expiring risks
-- **Problem.** Accepted risks were accepted and forgotten. Entries carried `review_by` dates of 2026-10-16 and 2026-11-30, and nothing enforced them; `risks-due.sh` spoke only when someone ran it.
-- **Does.** Every `accepted-risks/*.json` has an `owner` and a `review_by`. The lint fails the day a date passes: argue it again with a new dated line and date, or delete the entry.
+- **Problem.** Accepted risks were re-argued or forgotten: definer views were re-triaged from scratch against comments that already explained them. Entries carried `review_by` dates of 2026-10-16 and 2026-11-30, and nothing enforced them; `risks-due.sh` spoke only when someone ran it.
+- **Does.** A lint finding ruled acceptable is recorded once: its dated `## Rulings` line, plus one `accepted-risks/<cache_key>.json` (else `<lint>__<object>.json`), so two agents ruling one thing collide on the filename. Fields: `decision` (the ruling's date), `revisit_if` (an observable fact: "the view's WHERE clause changes", not "if we get worried"), `review_by`, `owner` (who argues it again). The lint fails the day `review_by` passes: argue it again with a new dated line and date, or delete the entry; never renew silently. `bash scripts/advisor-diff.sh <export.json>` prints only what isn't ruled on, plus anything past review.
+- **Never derive a `cache_key` from the naming pattern:** one that never matches stops suppressing silently; `null` falls back to `(lint, object)`.
 - **Not when.** The finding is fixed rather than accepted, or refused for good. A permanent refusal is a ruling, not a risk.
 
 ### Per-tier constraints
