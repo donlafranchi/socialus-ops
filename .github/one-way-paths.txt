@@ -1,9 +1,9 @@
 # One-way doors in socialus-ops: changes that are hard to undo once merged, so they wait for the PM's `pm-approved`.
 # Read by scripts/check-door.cjs (the door check). One regular expression per line, matched against changed file paths;
-# `#` starts a comment. Method changes are mostly two-way (a revert puts them back); the checks that gate merges are not.
-^\.github/workflows/                                    # the checks that decide what merges
+# `#` starts a comment. Kept to sign-in, secrets, money, data and destructive changes (the PM, 2026-12-04); here that
+# is little beyond the merge gate itself. Anything else hard to undo is one-way too, and the PR says so itself.
+(^|/)\.env                                              # secrets
+^\.github/workflows/door\.yml$                          # the door check
 ^\.github/one-way-paths\.txt$                           # this list
+^\.github/second-review-paths\.txt$                     # what needs a second review
 ^scripts/(check-door|pm-approved-guard|pm-approved-check)\.cjs$   # the merge gates themselves
-^scripts/lint\.sh$                                      # the required lint
-^review-pipeline/                                       # what the reviewer checks
-^operations/                                            # the safety runbook and go-live: member safety and legal exposure
