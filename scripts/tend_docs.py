@@ -165,7 +165,7 @@ def fix(a):
         if i is None:
             continue
         hdr = f"**As of {d['last'] or TODAY}** · Source: hand-written · Maintained by: hand (set by tend-docs from the last commit date; the owner confirms on next edit)"
-        if any(HEADER.search(l) for l in lines[:15]):
+        if any(HEADER.search(l) for l in lines[:i + 15]) or re.search(r'never edited by hand', '\n'.join(lines[:i + 5]), re.I):
             continue
         lines[i + 1:i + 1] = ['', hdr]
         open(f"{P}/{d['repo']}/{d['path']}", 'w').write('\n'.join(lines))
