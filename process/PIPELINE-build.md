@@ -1,147 +1,93 @@
 # The build pipeline: fifteen steps, intake to the PM's look
 
-**As of 2026-10-10** · Source: hand-written · Maintained by: hand (set by tend-docs from the last commit date; the owner confirms on next edit)
+**As of 2026-12-04** · Source: hand-written · Maintained by: hand (set by tend-docs from the last commit date; the owner confirms on next edit)
 
-*(The PM approved the 15-step shape, 2026-10-06. This section replaces § Paths in `process/PIPELINE.md`; everything else in that file stands. Facts below were read on 2026-10-06 from `socialus-web` main; anything assumed is marked as an assumption.)*
-
-**The speed idea, in one line:** builds are the only thing the PM's machine has to do. Browser work moves to CI (`socialus-web` is public, so standard-runner Actions minutes are free), one reviewer reads the diff, the loop fixes everything in one pass, and the PM sees one area at a time.
+*(The PM approved the 15-step shape, 2026-10-06.)* The rest of how work moves — the five kinds, decision rule, who checks what, build rules — is `process/PIPELINE.md`.
 
 **Model tiers.** *Top* (currently Opus): concept, new territory, scenarios with RLS or money, tricky builds, RLS review. *Mid* (currently Sonnet): routine builds, tickets, UX, copy and visibility reviews. *Light* (currently Haiku): intake, labels, a11y triage of machine output, smoke comparison, dashboard.
 
 ## (a) Overview
 
-| # | Step | Owner · tier | Gate (pass/fail) | Enforced by | Target | Runs in parallel with |
-|---|---|---|---|---|---|---|
-| 1 | Intake | Dispatch · light | Issue has `Kind:`, `Scenario:`, `Path:`, one `area:*`, a milestone | issue-lint; dashboard shows `?` for unlabelled | 2 min | everything |
-| 2 | Concept | Cowork plan · top | idea has a noun/verb/surface → spine; else stays in `IMAGINE.md` | plan `scripts/lint.sh` | 10 min | 3 |
-| 3 | Research | research subagents · light/mid | `Path:` line + 2–3 linked precedents in the Issue | `check-path-line.cjs` via issue-lint | 15 min | all items at once |
-| 4 | Decision | well-worn: the loop · mid; new territory: the PM | well-worn: Issue body; new territory: dated ruling in its scenario + rationale | plan lint (`[binds]`, constraints fresh) | 5 min / PM queue | other items keep moving |
-| 5 | Scenario | Cowork plan · mid (top if RLS/money) | ≤40 lines, value test, `[platform]`, binary acceptance, `status: approved` | plan lint + Cowork review | 20 min | 6 for other items |
-| 6 | Tickets | Code loop · mid | `F### · T### · name`, architecture note for schema/RLS/routes, `Visibility:` line | issue-lint | 15 min | 5 for other items |
-| 7 | Tests first (red) | Code loop · mid | each criterion has a `[guards F###.n]` test, seen failing | red commit before green; reviewer checks | part of 8 | network work only |
-| 8 | Build | Code loop · mid (top if tricky) | Lint/types/build, Unit tests, Migrations applied: green | CI + ruleset | one Issue per loop | max 2 builds on the Mac |
-| 9 | Journey check | CI + light reader | area journeys finish, no new friction vs main | CI `journeys` step | 10 min (CI) | 10, 11 (same bundle) |
-| 10 | Visibility review | CI + subagent · mid (top if RLS) | matrix test green + UI dump matches matrix and rulings | CI `visibility` test; a mismatch is a finding in the reviewer's GitHub review | 15 min | 9, 11 |
-| 11 | UX/UI review | 3 subagents · mid/light | findings posted as a GitHub review by `REVIEW.md`; none open | the reviewer's GitHub review (the body-text `review` check retired 2026-10-26) | 15 min | 9, 10 |
-| 12 | Fix loop | Code loop · mid | only judgement calls remain, ≤2 loops | the reviewer re-checks its failed lines | 30–45 min | other loops |
-| 13 | Merge/migrate/deploy | Code loop · light | apply → `applied` green → auto-merge → deploy-health green | ruleset + deploy-health.yml | 15 min | other loops |
-| 14 | Live smoke | CI + light reader | changed screens load, as each persona, no error, no leak | `smoke-live.yml` | 10 min | next batch's build |
-| 15 | PM review | the PM, via Dispatch | the PM's look, one area at a time | DASHBOARD.md + PM queue | his time, Fri–Mon | everything |
+Gates, and what enforces them, are in (b).
+
+| # | Step | Owner · tier | Target | Runs in parallel with |
+|---|---|---|---|---|
+| 1 | Intake | Dispatch · light | 2 min | everything |
+| 2 | Concept | Cowork plan · top | 10 min | 3 |
+| 3 | Research | research subagents · light/mid | 15 min | all items at once |
+| 4 | Decision | well-worn: the loop · mid; new territory: the PM | 5 min / PM queue | other items keep moving |
+| 5 | Scenario | Cowork plan · mid (top if RLS/money) | 20 min | 6 for other items |
+| 6 | Tickets | Code loop · mid | 15 min | 5 for other items |
+| 7 | Tests first (red) | Code loop · mid | part of 8 | network work only |
+| 8 | Build | Code loop · mid (top if tricky) | one Issue per loop | Mac capped by `PIPELINE.md` § Build rules |
+| 9 | Journey check | CI + light reader | 10 min (CI) | 10, 11 |
+| 10 | Visibility review | CI + reviewer · mid (top if RLS) | 15 min | 9, 11 |
+| 11 | UX/UI review | reviewer agent · mid | 15 min | 9, 10 |
+| 12 | Fix loop | Code loop · mid | 30–45 min | other loops |
+| 13 | Merge/migrate/deploy | Code loop · light | 15 min | other loops |
+| 14 | Live smoke | CI + light reader | 10 min | next batch's build |
+| 15 | PM review | the PM, via Dispatch | his time, Fri–Mon | everything |
 
 ## (b) Step by step
 
+Each step: purpose · **owner**, tier · in → out · **gate** · **failure**.
+
 ### 1 · Intake
-- **Purpose:** every ask becomes one filed, findable thing; nothing is acted on from chat.
-- **Owner:** Dispatch, light tier.
-- **In → out:** the PM's message → a `socialus-web` Issue (`.github/ISSUE_TEMPLATE/work.md`) with `Kind:`, `Scenario: F###|none`, `Path:`, one `area:<name>`, milestone "Beta 10-30" or "After beta". Reply: "Filed: <area> · <milestone> · Nth in that area".
-- **Gate:** issue-lint passes (Kind, Scenario, Path); `dashboard.py` shows an Issue with no area or milestone as `?`.
-- **On failure:** `needs-fix` label; Dispatch edits the Issue the same hour.
-- **Parallel:** fully; network only.
+Every ask becomes one filed, findable thing; nothing is acted on from chat. **Dispatch**, light. The PM's message → a `socialus-web` Issue (`.github/ISSUE_TEMPLATE/work.md`) with `Kind:`, `Scenario: F###|none`, `Path:`, one `area:<name>`, a milestone, and the one-line reply (`DISPATCH.md` § Intake and the Code loop). **Gate:** issue-lint (Kind, Scenario, Path); `dashboard.py` shows a missing area or milestone as `?`. **Failure:** `needs-fix`; Dispatch edits it the same hour.
 
 ### 2 · Concept
-- **Purpose:** decide whether the idea has a shape yet.
-- **Owner:** Cowork plan session, top tier. **Only for new scenarios**; changes, bugs and chores skip it.
-- **In → out:** the Issue → a spine entry in `product/` (has a noun, verb or surface) or an `IMAGINE.md` entry (has none; the Issue waits, labelled `after beta` unless the PM said otherwise).
-- **Gate:** plan `scripts/lint.sh` green; the one-place rule (an entry moves, never copies).
-- **On failure:** fix the doc in the same PR.
+Does the idea have a shape yet? **Cowork plan**, top; **new scenarios only**. The Issue → a spine entry in `product/` (it has a noun, verb or surface) or an `IMAGINE.md` entry (it has none; the Issue waits, labelled `after beta` unless the PM said otherwise). **Gate:** plan lint green; an entry moves, never copies. **Failure:** fix the doc in the same PR.
 
 ### 3 · Research and precedents
-- **Purpose:** look first; most decisions are already made by someone else.
-- **Owner:** one research subagent per item, light tier for well-known UI patterns, mid for anything touching privacy, money or moderation. All items in a batch fan out at once.
-- **In → out:** the Issue → 2–3 precedents with links and a `Path: well-worn | new territory` line in the Issue body.
-- **Gate:** `check-path-line.cjs` (issue-lint) passes. "New territory" is required when it touches a ruling, legal or privacy exposure, money or member trust.
-- **On failure:** missing line → `needs-fix`. Unsure which path → say so in one line, lean well-worn.
+Look first: most decisions were already made by someone else. **One research subagent per item**, light for well-known UI patterns, mid for privacy, money or moderation; a batch fans out at once. The Issue → 2–3 linked precedents and a `Path: well-worn | new territory` line. **Gate:** `check-path-line.cjs` (issue-lint). New territory is required when it touches a ruling, legal or privacy exposure, money or member trust. **Failure:** missing line → `needs-fix`; unsure → say so in one line, lean well-worn.
 
 ### 4 · Decision
-- **Purpose:** record the choice where the people bound by it read it.
-- **Owner:** well-worn: the loop, mid tier. New territory: the PM, reached through the PM queue as A/B/C with a recommendation, one at a time.
-- **In → out:** well-worn: the Issue body is the record (precedents + choice), no ruling unless it binds more than this Issue. New territory: a dated ruling under `## Rulings` in its scenario with `[binds …]`, ruling wording uses "currently", a rationale doc at `socialus-plan planning/research/<topic>.md`, `constraints/` regenerated.
-- **Gate:** plan lint (constraints fresh, `[replaces]` present where it reverses).
-- **On failure / waiting:** the item is held; the loop builds the rest of the Issue. New-territory items land with the PM Friday to Monday.
+Record the choice where those it binds read it. **Well-worn:** the loop, mid; the Issue body is the record (precedents + choice), no ruling unless it binds more than this Issue. **New territory:** the PM, via the PM queue as A/B/C with a recommendation, one at a time → a dated ruling under `## Rulings` in its scenario with `[binds …]`, worded with "currently", a rationale at `socialus-plan planning/research/<topic>.md`, `constraints/` regenerated. **Gate:** plan lint (constraints fresh, `[replaces]` where it reverses). **Waiting:** the item is held and the loop builds the rest; new territory lands with the PM Friday to Monday.
 
 ### 5 · Scenario
-- **Purpose:** a story and binary acceptance a test can discharge. **Scenarios only.**
-- **Owner:** Cowork plan, mid tier; top when it touches RLS, money or moderation (`planning-filter` skill).
-- **In → out:** spine entry + decision → `planning/scenario-F###.md`: Story, Acceptance, Not this (≤40 lines), `## Why` with the six value-test answers, `[platform …]`, `gates: launch` where it does. 5 Deadly Sins pass: one line under Why naming any sin found, or "none".
+A story and binary acceptance a test can discharge. **Scenarios only.** **Cowork plan**, mid; top for RLS, money or moderation (`planning-filter` skill). Spine entry + decision → `planning/scenario-F###.md`: Story, Acceptance, Not this (≤40 lines), `## Why` with the six value-test answers, `[platform …]`, `gates: launch` where it does, and a 5 Deadly Sins line under Why naming any sin found, or "none".
 - **Gate:** plan lint (length, value test, platform marker); Cowork review flips `status: approved`. A criterion with a judgement word (*clear*, *easy*) is marked for the PM.
 - **Ethos and pitch test:** the scenario names the soul line it serves and, if `PRINCIPLES.md` has `#pitch`, the `cap-n` it moves (or none). Extracting, or deciding where a choice would do, fails it; a soul conflict or a capability moved against the member goes to the PM. And: **does it need us in the loop? If so, why, and when do we step out?** [always]
-- **On failure:** over 40 lines → two scenarios. A sin found → cut it before approval and name what left.
+- **Failure:** over 40 lines → two scenarios. A sin found → cut it before approval and name what left.
 
 ### 6 · Tickets
-- **Purpose:** buildable slices, each one PR or less.
-- **Owner:** the Code loop, mid tier (`build-ticket`, which writes the Issue first).
-- **In → out:** approved scenario → Issues `F### · T### · name`, inheriting area and milestone; ≤20-line architecture note when schema, RLS or routes move; **a new `Visibility:` line**: the matrix rows touched (`pages.select`, `posts.select as signedOut`) or `none`.
-- **Gate:** issue-lint.
-- **On failure:** `needs-fix`; the loop fixes it.
+Buildable slices, each one PR or less. **Code loop**, mid (`build-ticket`, which writes the Issue first). Approved scenario → Issues `F### · T### · name`, inheriting area and milestone; a ≤20-line architecture note when schema, RLS or routes move; a `Visibility:` line naming the matrix rows touched (`pages.select`, `posts.select as signedOut`) or `none`. **Gate:** issue-lint. **Failure:** `needs-fix`; the loop fixes it.
 
 ### 7 · Tests first (red)
-- **Purpose:** the test proves it can fail before the code makes it pass ([guard-proves-itself]).
-- **Owner:** the Code loop, same session as 8.
-- **In → out:** failing Vitest/Playwright tests marked `// [guards F###.n]`; new matrix rows in `evals/visibility/matrix.ts`; first commit on the branch is `test:` and red locally.
-- **Gate:** the reviewer checks the branch history has a red commit before the green one; after task 11 in (e), CI checks every criterion of the cited scenario is claimed.
-- **On failure:** a criterion with no test is a finding in 12. Bugs: a failing regression test is required, always.
+The test proves it can fail before the code makes it pass ([guard-proves-itself]). **Code loop**, same session as 8. Failing Vitest/Playwright tests marked `// [guards F###.n]`, new rows in `evals/visibility/matrix.ts`; the branch's first commit is `test:` and red locally. **Gate:** the reviewer checks a red commit precedes the green one; the guard coverage check, once built ((e)), will fail a criterion nobody claims. **Failure:** a criterion with no test is a finding in 12. Bugs always need a failing regression test.
 
 ### 8 · Build
-- **Purpose:** the smallest code that turns red to green.
-- **Owner:** one Code loop per Issue, mid tier; top for RLS, migrations with data, or a failed second attempt.
-- **In → out:** the Issue → one PR (a stack of at most 2), draft until verified, pushed once when ready. PR body per the template; `How it was verified`.
-- **Gate:** `Lint, types, build`, `Unit tests`, `Migrations applied` green; required by the ruleset (task 2).
-- **On failure:** fix forward on the branch. Never improvise around a scenario: a divergence stops and asks `socialus-plan` for a scenario change.
-- **Parallel:** on the Mac, at most 2 builds or local test runs at once (`PIPELINE.md` § Build rules); cloud loops are unlimited.
+The smallest code that turns red to green. **One Code loop per Issue**, mid; top for RLS, migrations with data, or a failed second attempt. The Issue → one PR (stacks at most 2 deep), draft until verified, pushed once when ready, stating how it was verified. **Gate:** `Lint, types, build`, `Unit tests`, `Migrations applied` green, required by the ruleset. **Failure:** fix forward on the branch. Never improvise around a scenario: a divergence stops and asks `socialus-plan` for a scenario change. Cloud loops are unlimited.
 
 ### 9 · Journey check
-- **Purpose:** a builder persona does the real thing end to end, the way a person would.
-- **Owner:** CI runs it; a light-tier reader turns the friction log into findings.
-- **In → out:** on a ready PR, the CI browser job runs the area's builder journeys (`evals/builders/journey.spec.ts`, plus any area spec) against the throwaway local stack → `friction.md`, storyboard, diffed against main's last friction log.
-- **Gate:** no journey halts, and no friction line that main doesn't have (the CI `journeys` step).
-- **On failure:** a halt is a bug fixed in 12; new friction is a finding.
-- **Gap:** journeys exist today for create, edit, publish, post, follow, RSVP. A loop whose flow has no journey adds the steps in 7.
+A builder persona does the real thing end to end. **CI** runs the area's builder journeys (`evals/builders/journey.spec.ts`, plus any area spec) against the throwaway local stack (nightly, or Run workflow → journeys), producing `friction.md`, diffed against main's last log; a **light reader** turns friction into findings. **Gate:** no journey halts and no friction line main doesn't have (CI `journeys` step). **Failure:** a halt is a bug fixed in 12; new friction is a finding. A loop whose flow has no journey adds its steps in 7.
 
-### 10 · Visibility review (new gate)
-- **Purpose:** who sees what is right for signed out, member, owner, operator and builder, in the UI and in the database.
-- **Owner:** CI for the database half; a separate subagent, mid tier, top when the diff touches policies, views, `security definer` functions or `supabase/migrations/`.
-- **In → out:**
-  - **Database half:** `tests/visibility.test.ts` runs every row of `evals/visibility/matrix.ts` (resource × persona → `none | own | parties | all`, plus withheld fields) against the local stack, signed in as each persona's JWT and as `anon`. It proves itself on a bad fixture: a deliberately open policy it must reject.
-  - **UI half:** the subagent reads the capture bundle's per-persona text dumps and screenshots of each changed route, checks them against the matrix and against `constraints/code.md` rulings on surfaces `rls`, `visibility`, `signed-out`, `members` (currently: signed out sees the minimum and no map pins; You is visible to no one else; a transaction is visible only to its parties).
-- **Gate:** CI `visibility` test green; the reviewer's GitHub review names the personas and matrix rows it checked and a one-line verdict for any PR touching `src/app`, `src/actions` or `supabase/`.
-- **On failure:** a mismatch with a ruling is a rule violation, fixed in 12. A case no ruling covers is privacy, so it's `Path: new territory` and goes to the PM as A/B/C; the rest of the batch keeps moving.
+### 10 · Visibility review
+Who sees what is right for each persona (signed out, member, owner, operator, builder), in the database and the UI. **CI** for the database half; **the reviewer**, mid, top when the diff touches policies, views, `security definer` functions or `supabase/migrations/`.
+- **Database half:** `tests/visibility.test.ts` runs every row of `evals/visibility/matrix.ts` (resource × persona → `none | own | parties | all`, plus withheld fields) against the local stack as each persona's JWT and as `anon`, and proves itself on a deliberately open policy it must reject.
+- **UI half:** the reviewer checks each changed route as each persona against the matrix and the `constraints/code.md` rulings on surfaces `rls`, `visibility`, `signed-out`, `members`.
+- **Gate:** CI `visibility` green; for any PR touching `src/app`, `src/actions` or `supabase/`, the reviewer's GitHub review names the personas and rows checked, with a one-line verdict.
+- **Failure:** a mismatch with a ruling is a rule violation, fixed in 12. A case no ruling covers is privacy: `Path: new territory`, to the PM as A/B/C, while the batch keeps moving.
 
 ### 11 · UX/UI review
-- **Purpose:** the PM sees only judgement calls, never a broken rule.
-- **Owner:** three subagents that did not write the code, all reading the same bundle, in parallel:
-  - **Layout and tidy** (mid, vision): tidy and contained, one primary action, all states, thumb reach, no horizontal scroll at 390, precedent match, Nielsen pass, the one-line verdict "neat, tidy, organized? Most cluttered thing:" at 390 and 1280.
-  - **Accessibility** (light; mid if axe finds anything): the bundle's axe-core results, focus-order screenshots, tap targets ≥44px, labels and alt text, WCAG 2.1 AA.
-  - **Copy and voice** (mid): `voice-and-tone.md`; every new or changed member-facing string is listed for the PM's tone look ([public-is-draft]).
-- **In → out:** findings only, one line each, into the PR's `## Reviewer's first pass`. **Reviewers don't edit the branch**, so three of them never collide.
-- **Gate:** the reviewer's GitHub review, by the project's `REVIEW.md`, with no blocking finding open.
-- **On failure:** findings go to 12.
+The PM sees only judgement calls, never a broken rule. **The reviewer agent** that did not write the code (`PIPELINE.md` § A reviewer's first pass), through three lenses:
+- **Layout and tidy:** tidy and contained, one primary action, all states, thumb reach, no horizontal scroll at 390, precedent match, a Nielsen pass, and the verdict "neat, tidy, organized? Most cluttered thing:" at 390 and 1280.
+- **Accessibility:** axe-core results, focus order, tap targets ≥44px, labels and alt text, WCAG 2.1 AA.
+- **Copy and voice:** `voice-and-tone.md`; every new or changed member-facing string is listed for the PM's tone look ([public-is-draft]).
+
+**Gate:** its GitHub review, by the project's `REVIEW.md`, with no blocking finding open. **Failure:** findings go to 12.
 
 ### 12 · Fix loop
-- **Purpose:** clear every rule-level finding in one pass.
-- **Owner:** the Code loop, mid tier.
-- **In → out:** the findings from 9–11 → one fix commit set, one push; CI re-captures only the changed routes; each reviewer re-checks only its failed lines.
-- **Gate:** the review's judgement calls for the PM hold only items no rule settles; no blocking finding open.
-- **On failure:** after 2 loops, a finding still open is either a judgement call (to the PM) or a non-blocking follow-up `bug ·` Issue in the same area. Never a third loop.
+Clear every rule-level finding in one pass. **Code loop**, mid. Findings from 9–11 → one fix commit set, one push; the reviewer re-checks only its failed lines. **Gate:** only items no rule settles remain for the PM; no blocking finding open. **Failure:** after 2 loops, a finding still open is a judgement call (to the PM) or a non-blocking `bug ·` Issue in the same area. Never a third loop.
 
 ### 13 · Merge, migrate, deploy
-- **Purpose:** the database goes first, then the code, and the deploy proves itself.
-- **Owner:** the Code loop, light tier; migrations strictly in order (`DISPATCH.md` item 3).
-- **Order:** apply the batch's one migration with `gh workflow run apply.yml -R donlafranchi/socialus-web --ref <branch> -f confirm=apply` and confirm it in the database (agents do this until the first real member signs up; then the PM does) → `Migrations applied` turns green → `gh pr merge --auto --squash` → Vercel deploys main → deploy-health green → `git worktree remove` for any per-branch worktree, `.next` deleted.
-- **Gate:** required checks (ruleset), deploy-health (`/api/health/db`, `/api/health/schema`).
-- **On failure:** `applied` red → apply first. deploy-health red → a fix-forward PR labelled `launch-blocking`, which displaces everything. A production rollback asks the PM ([production-asks-pm]).
+The database goes first, then the code, and the deploy proves itself. **Code loop**, light. **Order:** apply the batch's one migration and confirm it in the database (command, order and who applies: `DISPATCH.md` item 3) → `Migrations applied` green → `gh pr merge --auto --squash` → Vercel deploys main → deploy-health green → per-branch worktree removed, `.next` deleted. **Gate:** required checks (ruleset), deploy-health (`/api/health/db`, `/api/health/schema`). **Failure:** `applied` red → apply first. deploy-health red → a fix-forward PR labelled `launch-blocking`, which displaces everything. A production rollback asks the PM ([production-asks-pm]).
 
-### 14 · Live smoke check (new gate)
-- **Purpose:** confirm on socialus.org that what passed locally works live.
-- **Owner:** CI (`smoke-live.yml`, after deploy-health succeeds); a light-tier reader compares.
-- **In → out:** the changed routes from every PR merged since the last smoke × builder accounts (signed out, stranger, member, owner of the affected kind, operator) at 390 and 1280, **read-only** (opens and taps, never creates) → screenshots and text dumps; the reader compares them with the same screens in the PR's bundle → a comment on the PR, `Live smoke: pass` or a list.
-- **Gate:** every screen loads with no error and no console error, and no persona sees text the matrix denies it. A must-fail spec (a route that doesn't exist, asserted to load) runs first.
-- **On failure:** a `bug · live: <screen>` Issue in the area, `launch-blocking` if a screen errors or anything leaks; fix forward.
+### 14 · Live smoke check
+Confirm on socialus.org that what passed locally works live. **CI** (`smoke-live.yml`, after deploy-health and daily); a **light reader** compares. The changed routes of every PR merged since the last smoke × builder accounts (signed out, stranger, member, owner of the affected kind, operator) at 390 and 1280, **read-only** (opens and taps, never creates) → screenshots and text dumps → a PR comment: `Live smoke: pass` or a list. **Gate:** every screen loads with no error or console error, and no persona sees text the matrix denies it; a must-fail spec (a route that doesn't exist, asserted to load) runs first. **Failure:** a `bug · live: <screen>` Issue in the area, `launch-blocking` if a screen errors or anything leaks; fix forward.
 
 ### 15 · PM review
-- **Purpose:** the PM judges whether it is right, once per area.
-- **Owner:** the PM; Dispatch queues it.
-- **In → out:** an area whose batch passed 14 shows "ready for your look" in `DASHBOARD.md`. Dispatch sends one area at a time: the page on socialus.org, three phone steps, the judgement calls and new copy, Friday to Monday. His feedback is filed as new Issues (back to 1), never fixed from chat.
-- **Gate:** when `PREVIEWS_MODE` is `labelled`, a `human-review` PR (judgement calls or new copy) gets his look on its preview **before** 13; everything else is unchanged.
+The PM judges whether it is right, once per area. **The PM**; Dispatch queues it. An area whose batch passed 14 shows "ready for your look" in `DASHBOARD.md`; Dispatch sends one area at a time, Friday to Monday, as `PIPELINE.md` § The mechanism describes, with the judgement calls and new copy. His feedback is filed as new Issues (back to 1), never fixed from chat. **Gate:** when `PREVIEWS_MODE` is `labelled`, a `human-review` PR gets his look on its preview **before** 13.
 
 ## (c) By change type
 
@@ -159,75 +105,38 @@
 | 8 Build | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ (CI skips) | ✓ |
 | 9 Journey | ✓ | ½ if a flow changes | – | ½ if a flow broke | – | – | – | – |
 | 10 Visibility | ✓ | ½ UI half | – | ½ if who-sees-what | ✓ DB half (policies/views/functions) | – | – | – |
-| 11 UX/UI | ✓ all 3 | ✓ all 3 | ½ copy reviewer | ½ touched surface | – | – | – | – |
+| 11 UX/UI | ✓ all lenses | ✓ all lenses | ½ copy lens | ½ touched surface | – | – | – | – |
 | 12 Fix loop | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | – | – |
 | 13 Merge/deploy | ✓ | ✓ | ✓ | ✓ | ✓ apply first | ✓ | ✓ | ✓ Cowork merges |
 | 14 Live smoke | ✓ | ✓ | ½ text check | ✓ the fixed screen | ½ deploy-health only | ½ if runtime deps/env | – | – |
 | 15 PM review | ✓ | ½ if judgement calls | ✓ tone, always | – unless visible | – | – | – | – |
 
 **What each shortcut risks:**
-- **Change skips 2, 5, 6:** a change that grows acceptance checks is a scenario in disguise. issue-lint already flags checkboxes on a non-scenario.
-- **Copy only skips 9–10:** a string that reveals something (a count, a name) leaks with nobody looking at visibility. The copy reviewer flags any string carrying data, which promotes it to "Change: UI".
-- **Bug skips 2–6:** a fix that changes what a scenario promises ships unapproved. The rule stands: that's a change to the scenario first.
-- **Migration only skips 11 and 15:** a policy change has visible effects. The DB half of 10 is mandatory for exactly that reason.
-- **Chore skips reviews:** a dependency bump that changes rendering (Next, Tailwind) is invisible until live. Chores touching `package.json` runtime dependencies run 14.
-- **Docs only skips CI on PRs:** main runs it all after merge; a doc that a lint reads (markers, `[binds]`) can still break main, and the loop fixes forward.
+- **Change skips 2, 5, 6:** a change that grows acceptance checks is a scenario in disguise; issue-lint flags checkboxes on a non-scenario.
+- **Copy only skips 9–10:** a string that reveals something (a count, a name) leaks unseen. The copy lens flags any string carrying data, which promotes it to "Change: UI".
+- **Bug skips 2–6:** a fix that changes a scenario's promise ships unapproved, so it is a change to the scenario first.
+- **Migration only skips 11 and 15:** a policy change has visible effects, which is why the DB half of 10 is mandatory.
+- **Chore skips reviews:** a dependency bump that changes rendering (Next, Tailwind) is invisible until live, so chores touching `package.json` runtime dependencies run 14.
+- **Docs only skips PR CI:** main runs it after merge; a doc a lint reads (markers, `[binds]`) can still break main, and the loop fixes forward.
 
 ## (d) Speed plan
 
-**What makes it fast:**
-1. **Browser work leaves the PM's machine.** Capture, journeys, visibility and smoke run on GitHub runners (free on the public `socialus-web`, assumed up to 20 jobs at once on the Free plan). The machine's 2 build slots do builds and local unit runs only, so the 2-build limit stops being the bottleneck for review.
-2. **One reviewer reads the diff** and posts a GitHub review; the per-PR capture bundle and the five parallel reviewers were retired on 2026-10-27 (pictures taken on every PR for two weeks were looked at once). The full screenshot matrix runs on demand for a redesign.
-4. **One Issue, one loop, one PR.** One migration, one review, one apply, one smoke per PR; the PM looks at an area when he asks.
-5. **New territory never stalls a loop.** It's held in the PM queue; the PR ships without it, and it rides the next Issue.
-6. **Skip by change type** per (c).
+1. **Browser work runs in CI:** journeys, visibility and smoke run on GitHub runners (standard-runner minutes are free on the public `socialus-web`); the Mac's build slots do builds and local unit runs only.
+2. **One reviewer reads the diff** and posts a GitHub review; the full screenshot matrix runs on demand for a redesign (`PIPELINE.md` § A reviewer's first pass).
+3. **One Issue, one loop, one PR,** fixed in one pass: one migration, review, apply and smoke per PR.
+4. **New territory never stalls a loop:** it waits in the PM queue; the PR ships without it and it rides the next Issue.
+5. **Skip by change type** per (c); the PM looks at one area at a time (15).
 
-**A typical loop, estimated** (assumed: one well-worn Issue of about 3 criteria, possibly a migration):
-
-| Phase | Steps | Wall clock |
-|---|---|---|
-| Plan | 2–6, items in parallel | 45–75 min |
-| Build | 7–8, one loop | 1–3 h |
-| CI + capture | 8–10 automated | ~20 min |
-| Review fan-out | 9–11 | ~15 min |
-| Fix loop | 12, one loop + re-capture | 45–60 min |
-| Ship | 13 | ~15 min |
-| Live smoke | 14 | ~10 min |
-| **Agent total** | | **about 3–5 h per Issue** |
-
-Loops run as many at once as there are Issues and sessions; on the Mac, build slots limit them. The PM's look (15) is outside this clock.
+**A typical loop** (one well-worn Issue of about 3 criteria, possibly a migration) takes **about 3–5 h of agent time**, mostly build (1–3 h) and the fix loop (45–60 min). Loops run as many at once as there are Issues and sessions, the Mac's limited by its build slots.
 
 ## Day and night
 
-*(The PM, 2026-10-06.)* Part of the pipeline runs overnight, so the day is spent building and the heavy checks arrive ready.
+*(The PM, 2026-10-06.)* Heavy checks run overnight, so days go to building and results are ready by morning.
 
-**Day, per push:** only build, tests, lint, the capture bundle for the changed screens (step 9–11's input), and the quick reviewer pass. Nothing slow.
+- **Day, per push:** build, tests, lint, the visibility matrix and the reviewer's pass.
+- **Night,** scheduled GitHub Actions on `socialus-web`'s free minutes: the full builder journeys (step 9), the live smoke (step 14), dependency and advisor checks, and the dashboard refresh.
+- A failure found overnight becomes a `bug ·` Issue in its area, and a loop picks it up (step 12).
 
-**Night:** scheduled GitHub Actions on `socialus-web`'s free minutes run the heavy and slow work, with results ready in the morning:
-- full builder journeys (step 9, every area);
-- the full visibility matrix across all personas (step 10);
-- a full-app screenshot sweep, with the five-reviewer pass over it (step 11);
-- the live smoke check of everything merged that day (step 14);
-- dependency and advisor checks;
-- the dashboard refresh (`DASHBOARD.md` and `dashboard/index.html`).
+## (e) Still to build
 
-A failure found overnight is filed as a `bug ·` Issue in its area, and a loop picks it up (step 12). The nightly cron for each job is set by whoever builds it: items 4, 6, 8, 9 and 10 in (e).
-
-## (e) What to build, in order
-
-Each is a `chore ·` Issue in `area:ops` unless noted; times are estimates.
-
-1. **Fix the tidy drift (verified today):** the PM's 2026-10-06 tidy items are in `PIPELINE.md` but not in `socialus-web/.github/pull_request_template.md` or `scripts/check-review.cjs`'s `CHECKLIST`, so the tidy rule is unenforced. Add both, plus a bad fixture. *30 min.* Same PR in ops: `PIPELINE.md` says `needs-don` and "preview link" where `socialus-web` now uses `human-review` and socialus.org after merge.
-2. **Ruleset on `socialus-web` main:** require Lint/types/build, Unit tests, Migrations applied, review, issue-lint, with admin bypass on. Possible now the repo is public (the 403 in `ci.yml`'s note on #187 predates that). Prove it by watching a bad PR get blocked. *30 min.*
-3. **End the CI diet for the public repo:** the browser job runs on every ready PR touching `src/` or `supabase/`, not only labelled ones; drop the "2,000 a month" comments. *30 min.*
-4. ~~Capture bundle and reviewer skill~~: built, then retired 2026-10-27 (see (d) 2).
-6. **Visibility matrix:** `evals/visibility/matrix.ts`, `tests/visibility.test.ts` running each row as `anon` and each persona's JWT, a bad-fixture policy it must reject, and a `builder` persona in `evals/personas.ts` and its seed. *Half a day to a day.*
-7. ~~PR template and review check~~ Built 2026-10-07, retired 2026-10-26 (`socialus-web` #1075): it checked prose for words. Replaced by `REVIEW.md` and a GitHub review from a second session.
-8. **`smoke-live.yml`:** `workflow_run` after deploy-health, read-only spec with builder accounts, must-fail guard first, comment on the PR or open a `bug · live:` Issue. *Half a day.*
-9. **Journeys in PR CI:** run the area's builder journeys against the local stack in the browser job; diff `friction.md` against main's last artifact. *2–3 h.*
-10. **Dashboard stages:** `dashboard.py` columns for Scenario approved, Built, Reviewed, Shipped, Smoke, PM looked (steps 5, 8, 11, 13, 14, 15); `?` where no data. *1–2 h.*
-11. **Guard coverage check (can wait until after beta):** CI fails a scenario PR whose cited scenario has a criterion no `[guards]` marker claims. *Half a day.*
-
-## (f) Choices for the PM
-
-None currently. Everything above is a well-worn path inside existing rulings: CI on a public repo is free, required checks with admin bypass match the `socialus-plan` ruleset, smoke is read-only, rollback still asks the PM, and visibility cases no ruling covers already route to him as new territory.
+Every gate above is built except the guard coverage check (step 7, `socialus-web` #435, can wait until after beta): CI fails a scenario PR whose cited scenario has a criterion no `[guards]` marker claims.
