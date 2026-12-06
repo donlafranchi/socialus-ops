@@ -1,16 +1,18 @@
 {
- "as_of": "2026-11-06",
- "docs": 440,
- "in_scope": 166,
+ "as_of": "2026-12-04",
+ "docs": 481,
+ "in_scope": 177,
  "duplicates": 0,
- "unreferenced": 0,
+ "unreferenced": 1,
  "superseded": 3,
- "undated": 75,
- "non_conforming": 105,
+ "undated": 80,
+ "non_conforming": 107,
  "empty": 1,
- "broken_links": 1,
+ "broken_links": 0,
  "derivable": 1,
- "hand_written_share": 0.85,
- "unreferenced_list": [],
+ "hand_written_share": 0.83,
+ "unreferenced_list": [
+  "socialus-plan/planning/briefs/local-tip-2026-11-24.md"
+ ],
  "near": []
 }

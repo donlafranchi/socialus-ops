@@ -6,18 +6,13 @@ This repo is read and written by agents, not maintained by people. **A fact live
 
 ### Generated on demand
 - **Problem.** Each question spanning the project was answered by a fresh sweep, and the one kept answer, `WHERE-IT-IS.md` (by hand, 2026-09-15), was stale the moment anything merged.
-- **Does.** `markers.py` scans and prints the answer. A result is committed only when something must read it without running a script: `STATUS.md` for Don on a phone, `constraints/` for an agent at session start.
+- **Does.** `markers.py` scans and prints the answer. A result is committed only when something must read it without running a script: `STATUS.md` for the PM on a phone, `constraints/` for an agent at session start.
 - **Every generated doc has a skill or script that runs it locally,** because on 2026-10-10 `STATUS.md` sat three days stale while Actions could not start and `status.sh` could not compose, each failure hiding the other.
 - **Not when.** The answer is judgement, not facts: `ROADMAP.md`'s sequencing.
 
 ### Prune, don't annotate
 - **Problem.** Documents grew and never shrank. `DECISIONS.md` kept the 2026-09-22 no-count ruling beside the 2026-09-23 ruling reversing it, "kept rather than struck"; F093 carried a section restating the F059 clause it overrode; superseded scenarios sat beside the one that absorbed them. A reader had to work out which half was current.
 - **Does.** The superseded entry, clause, scenario or note is deleted. Its replacement names it in one `[replaces …]` tag, enough for `git log -S`. Reasoning that still matters moves forward; reasoning that only explained the old position goes with it.
-
-### Newer decision wins
-- **Problem.** Conflicting rulings stalled work. `socialus-web` #220 asked Don to confirm a 2026-09-14 ruling over a 2026-09-13 one; he named it on 2026-09-27 as something he hits repeatedly.
-- **Does.** `[newer-decision-wins]`: the newer ruling wins and work continues. Because superseded text is pruned and `constraints/` is generated from live rulings only, an agent never sees the conflict.
-- **Not when.** Two *live* rulings conflict and neither replaces the other. That is the one case for Don, as an open-question marker, never a blocking message.
 
 ### Guard coverage
 - **Problem.** Checks passed while inert: the migration preflight parser, `migrations (check)`, `issue-lint`, and on 2026-09-27 this repo's own open-question lint (`pipefail` swallowed its failure). Separately, F093 required every criterion be discharged by a check seen failing, and nothing could say which check discharged which.
@@ -27,8 +22,9 @@ This repo is read and written by agents, not maintained by people. **A fact live
 - **Not when.** The check has never been seen failing. Marking it claims a guard that does not exist.
 
 ### Expiring risks
-- **Problem.** Accepted risks were accepted and forgotten. Entries carried `review_by` dates of 2026-10-16 and 2026-11-30, and nothing enforced them; `risks-due.sh` spoke only when someone ran it.
-- **Does.** Every `accepted-risks/*.json` has an `owner` and a `review_by`. The lint fails the day a date passes: argue it again with a new dated line and date, or delete the entry.
+- **Problem.** Accepted risks were re-argued or forgotten: definer views were re-triaged from scratch against comments that already explained them. Entries carried `review_by` dates of 2026-10-16 and 2026-11-30, and nothing enforced them; `risks-due.sh` spoke only when someone ran it.
+- **Does.** A lint finding ruled acceptable is recorded once: its dated `## Rulings` line, plus one `accepted-risks/<cache_key>.json` (else `<lint>__<object>.json`), so two agents ruling one thing collide on the filename. Fields: `decision` (the ruling's date), `revisit_if` (an observable fact: "the view's WHERE clause changes", not "if we get worried"), `review_by`, `owner` (who argues it again). The lint fails the day `review_by` passes: argue it again with a new dated line and date, or delete the entry; never renew silently. `bash scripts/advisor-diff.sh <export.json>` prints only what isn't ruled on, plus anything past review.
+- **Never derive a `cache_key` from the naming pattern:** one that never matches stops suppressing silently; `null` falls back to `(lint, object)`.
 - **Not when.** The finding is fixed rather than accepted, or refused for good. A permanent refusal is a ruling, not a risk.
 
 ### Per-tier constraints

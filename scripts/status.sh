@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+# GENERATES: STATUS.md
+# WHY: the one-page 'what is true now' for agents, written in the planning repo
+# READ BY: agents' read-first list in socialus-plan CLAUDE.md, until the when-to-ask table replaces it
+# NEEDED WHEN: as long as agents read it; re-test with the orientation check before keeping it
+# REVIEW BY: 2026-12-18
 # Writes STATUS.md. Never hand-edit STATUS.md — a hand-edit is lost on the next
 # run. Re-run this, or trigger the `status` workflow.
 #
@@ -298,7 +303,7 @@ if risks:
 
 # ------------------------------------------------------------ open questions
 # Generated from inline `[open-question]` markers. Until 2026-09-27 this was a
-# Waiting-on-Don list carried forward verbatim and never re-verified — a
+# Waiting-on-PM list carried forward verbatim and never re-verified — a
 # register, and it had gone stale. The marker's owner=don rows replace it.
 code_arg = ["--code", os.environ["STATUS_CODE"]] if os.environ.get("STATUS_CODE") else []
 for mode, title in (("index", "Open questions"), ("coverage", "Guard coverage"), ("building", "Is `building` backed by code?"), ("gating", "Gating launch")):
@@ -356,7 +361,7 @@ w()
 if counts.get("draft"):
     unverified.append(
         f"**The {counts['draft']} drafts.** Status alone does not say which are waiting\n"
-        "  on Don and which are simply unfinished.")
+        "  on the PM and which are simply unfinished.")
 if not unverified:
     w("Nothing. Every claim above came from a source this run read.")
 else:

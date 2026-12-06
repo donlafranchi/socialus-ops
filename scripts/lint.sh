@@ -3,13 +3,12 @@
 # link to a path that doesn't exist, a scenario whose SPEC runs over 40 lines, a
 # scenario section outside Story/Acceptance/Why/Not this, a scenario from F103
 # on that doesn't answer the value test, an absolute cited
-# by a slug that no longer exists, or a marker the markers checker rejects. Run
+# or a marker the markers checker rejects. Run
 # from the repo root.
 #
 # One script for both repos. In the method repo (ops-pattern) the project
 # checks find nothing to check and the fixtures still prove the checkers; in a
-# project repo (socialus-plan, which vendors this copy) everything runs. The
-# process absolutes live in the method repo, so a project finds them there.
+# project repo (socialus-plan, which vendors this copy) everything runs.
 #
 # `## Why` (added 2026-09-17) carries rationale — why this shape, what was
 # rejected, how it relates to a neighbouring scenario. It exists because 12 of
@@ -25,18 +24,6 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 fail=0
-
-if [ -f process/ABSOLUTES.md ]; then
-  METHOD="$ROOT"
-else
-  METHOD=""
-  for c in "${METHOD_REPO:-}" "$ROOT/../ops-pattern" "$HOME/Projects/ops-pattern"; do
-    [ -n "$c" ] && [ -f "$c/process/ABSOLUTES.md" ] && { METHOD="$(cd "$c" && pwd)"; break; }
-  done
-  [ -n "$METHOD" ] || { echo "lint: no ops-pattern checkout found — the process absolutes live there; set METHOD_REPO"; exit 1; }
-fi
-absolutes="$METHOD/process/ABSOLUTES.md"
-[ -f product/ABSOLUTES.md ] && absolutes="$absolutes product/ABSOLUTES.md"
 
 # 1. Every planning/*.md carries a status field.
 for f in planning/*.md; do
@@ -65,7 +52,7 @@ for f in planning/scenario-*.md; do
   fi
 done
 
-# 1c. The value test (Don, 2026-10-05): every scenario from F103 on answers its
+# 1c. The value test (the PM, 2026-10-05): every scenario from F103 on answers its
 #     six questions in `## Why`, one line each, led by these exact labels.
 #     F102 and earlier are grandfathered — they were approved before the test.
 VALUE_TEST_FROM=103
@@ -97,11 +84,42 @@ vt=scripts/fixtures/value-test
 [ -z "$(value_test_missing "$vt/grandfathered/scenario-F050.md")" ] ||
   { echo "lint: value-test check does not grandfather a scenario before F$VALUE_TEST_FROM"; fail=1; }
 
+# 1d. Concepts (F130, 2026-11-11): a scenario changed after 2026-11-11 names its
+#     concept in frontmatter, `concept: CO-0000`, so the knowledge import links it
+#     to the idea it grew from. Scenarios untouched since keep working without one.
+#     `concept: new` is allowed until the next knowledge import mints the concept
+#     and its report names the id; replace it then.
+#     The rule proves itself on two planted files before it checks this repo.
+CONCEPT_FROM=2026-11-12
+concept_missing() {  # file, date it last changed
+  [[ "$2" < "$CONCEPT_FROM" ]] && return 1
+  awk 'NR==1 && /^---$/{fm=1; next} fm && /^---$/{exit} fm' "$1" | grep -qE '^concept: (CO-[0-9]{4}|new)$' && return 1
+  return 0
+}
+ct=$(mktemp -d)
+printf -- '---\nid: F999\nconcept: CO-0001\n---\n' > "$ct/good.md"
+printf -- '---\nid: F998\nconcept: posts\n---\n' > "$ct/bad.md"
+concept_missing "$ct/bad.md" 2026-11-12 || { echo "lint: concept rule is inert (let a bad concept through)"; fail=1; }
+concept_missing "$ct/good.md" 2026-11-12 && { echo "lint: concept rule rejects a good concept line"; fail=1; }
+concept_missing "$ct/bad.md" 2026-11-10 && { echo "lint: concept rule reaches scenarios untouched since 2026-11-11"; fail=1; }
+rm -rf "$ct"
+if git rev-parse --git-dir >/dev/null 2>&1; then
+  for f in planning/scenario-*.md; do
+    [ -f "$f" ] || continue
+    if [ -n "$(git status --porcelain -- "$f")" ]; then d=$(date +%F); else d=$(git log -1 --format=%cs -- "$f"); fi
+    [ -n "$d" ] || d=$(date +%F)
+    if concept_missing "$f" "$d"; then
+      echo "lint: scenario changed after 2026-11-11 without \`concept: CO-0000\` (or \`concept: new\`) in its frontmatter — $f"
+      fail=1
+    fi
+  done
+fi
+
 # 2. Root .md files are only the five listed here, plus the generated ones —
 #    README.md (scripts/view.sh), PLATFORM-*.md (scripts/markers.py platform) and
 #    DASHBOARD.md (scripts/dashboard.py),
 #    never hand-edited, so not link-checked below.
-allowed="CLAUDE.md STATUS.md PRINCIPLES.md UNPLACED.md IMAGINE.md README.md PLATFORM-IOS.md PLATFORM-ANDROID.md DASHBOARD.md"
+allowed="CLAUDE.md STATUS.md PRINCIPLES.md UNPLACED.md IMAGINE.md PLATFORM-IOS.md PLATFORM-ANDROID.md DASHBOARD.md"
 for f in *.md; do
   [ -f "$f" ] || continue
   case " $allowed " in
@@ -142,18 +160,7 @@ for f in CLAUDE.md STATUS.md PRINCIPLES.md UNPLACED.md IMAGINE.md process/*.md p
   fi
 done
 
-# 4. Every bracketed absolute-slug citation resolves to a heading in one of the
-#    two ABSOLUTES files. This is the point of slugs: a renamed or deleted
-#    absolute breaks the build instead of leaving a citation that reads fine and
-#    points at nothing.
-slugs="$(grep -hoE '^### [a-z][a-z0-9-]+$' $absolutes | sed 's/^### //')"
-for hit in $(grep -roE '\[[a-z][a-z0-9]*(-[a-z0-9]+)+\]' --include='*.md' --exclude-dir=fixtures . | sort -u); do
-  slug="${hit##*:[}"; slug="${slug%]}"
-  if ! printf '%s\n' "$slugs" | grep -qx "$slug"; then
-    echo "lint: [$slug] cites an absolute that does not exist — ${hit%%:*}"
-    fail=1
-  fi
-done
+# 4. (Retired 2026-11-25: absolutes live in the knowledge store, which is where a slug is checked.)
 
 # 5. Markers (process/LIVING-DOCS.md in ops-pattern): open
 #    questions, guard claims (full or partial), decision bindings and whether a
@@ -181,6 +188,9 @@ got=$(MARKERS_PRINCIPLES="$fx/derives-bad/PRINCIPLES.md" mk lint "$fx"/derives-b
 [ "$got" -eq 4 ] || { echo "lint: derives marker checker is inert — rejected $got of 4 bad fixture lines"; fail=1; }
 MARKERS_PRINCIPLES="$fx/derives-good/PRINCIPLES.md" mk lint "$fx"/derives-good/scenario-F990.md >/dev/null ||
   { echo "lint: derives marker checker rejects the good fixture"; fail=1; }
+got=$(mk lint "$fx"/direction-bad/scenario-F988.md | grep -c '^markers:')
+[ "$got" -eq 4 ] || { echo "lint: direction marker checker is inert — rejected $got of 4 bad fixture lines"; fail=1; }
+mk lint "$fx"/direction-good/scenario-F989.md >/dev/null || { echo "lint: direction marker checker rejects the good fixture"; fail=1; }
 cov=$(MARKERS_SOURCES="$fx/good.md" mk coverage F999; MARKERS_SOURCES="$fx/good.md" mk coverage --summary F999)
 echo "$cov" | grep -q '^- \*\*1\*\* — \[' && echo "$cov" | grep -q '^- \*\*2\*\* — \*\*partial\*\*' &&
   echo "$cov" | grep -q '1 of 2 covered · \*\*partial: 2\*\*' ||
@@ -213,8 +223,8 @@ for want in '[for now] · fixtures — Fixture scenario ruling: no badge is show
   '- **2026-10-12** — Fixture scenario ruling: no badge is shown anywhere (planning/scenario-F995.md)'; do
   echo "$ir" | grep -qF -- "$want" || { echo "lint: constraints index misses an inline ruling: $want"; fail=1; }
 done
-got=$(mk lint "$fx/lasts-bad/scenario-F994.md" "$fx/lasts-bad/PRINCIPLES.md" | grep -c '^markers:')
-[ "$got" -eq 4 ] || { echo "lint: [always]/[for now] checker is inert — rejected $got of 4 planted faults"; fail=1; }
+got=$(mk lint "$fx/lasts-bad/scenario-F994.md" | grep -c '^markers:')
+[ "$got" -eq 3 ] || { echo "lint: [always]/[for now] checker is inert — rejected $got of 3 planted faults"; fail=1; }
 got=$(python3 scripts/markers.py lost-rulings "$fx/lost-deleted" "$fx/lost-current/product/systems/kept.md" | grep -c '^markers:')
 [ "$got" -eq 1 ] || { echo "lint: deleted-scenario guard is inert — caught $got of 1 lost ruling"; fail=1; }
 python3 scripts/markers.py lost-rulings "$fx/lost-deleted" "$fx/lost-current-good/product/systems/kept.md" >/dev/null ||
@@ -228,20 +238,35 @@ if [ -f PRINCIPLES.md ] && ! out="$(python3 scripts/markers.py lint)"; then
   fail=1
 fi
 
-# Doc budgets (process/WHERE-THINGS-GO.md): the checker proves itself on 4 planted faults, then checks this repo.
+# Doc budgets (process/WHERE-THINGS-GO.md): the checker proves itself on 3 planted faults (an aged note that is not decided only warns; so does a doc over budget that grew), then checks this repo.
 bf=scripts/fixtures/budgets
 got=$(BUDGETS_BASE_DIR="$bf/bad-base" python3 scripts/budgets.py check --root "$bf/bad" | grep -c '^budgets:')
-[ "$got" -eq 4 ] || { echo "lint: budget checker is inert — rejected $got of 4 bad fixtures"; fail=1; }
+[ "$got" -eq 3 ] || { echo "lint: budget checker is inert — rejected $got of 3 bad fixtures"; fail=1; }
 BUDGETS_BASE_DIR="$bf/good-base" python3 scripts/budgets.py check --root "$bf/good" >/dev/null || { echo "lint: budget checker rejects the good fixture"; fail=1; }
-got=$(BUDGETS_MOVE=1 BUDGETS_BASE_DIR="$bf/bad-base" python3 scripts/budgets.py check --root "$bf/bad" | grep -c '^budgets:')
-[ "$got" -eq 3 ] || { echo "lint: budget checker does not let a docs: move PR grow a doc (got $got of 3)"; fail=1; }
+got=$(BUDGETS_BASE_DIR="$bf/bad-base" python3 scripts/budgets.py report --root "$bf/bad" | grep -c 'it grew')
+[ "$got" -eq 1 ] || { echo "lint: budget checker no longer warns when an over-budget doc grew (got $got of 1)"; fail=1; }
 if [ -f scripts/budgets.tsv ] && ! out="$(python3 scripts/budgets.py check)"; then
   echo "$out" | sed 's/^/lint: /'; fail=1
 fi
 
-# TRIAL meta layer: the PM-approval guard proves itself, and the score scripts must compile.
+# Every markdown file earns its place (scripts/docs_guard.py): proves itself on 3 planted faults, then checks this repo.
+got=0; for d in scripts/fixtures/docs/bad-*/; do python3 scripts/docs_guard.py check --root "$d" >/dev/null 2>&1 || got=$((got+1)); done
+[ "$got" -eq 3 ] || { echo "lint: docs guard is inert — rejected $got of 3 bad fixtures"; fail=1; }
+python3 scripts/docs_guard.py check --root scripts/fixtures/docs/good >/dev/null || { echo "lint: docs guard rejects the good fixture"; fail=1; }
+if [ -f docs.tsv ] && ! out="$(python3 scripts/docs_guard.py check)"; then echo "$out"; fail=1; fi
+
+# Generators declare themselves (scripts/generators.py): the checker proves itself on 5 planted faults, then checks this repo.
+gf=scripts/fixtures/generators
+got=0; for d in "$gf"/bad-*/; do python3 scripts/generators.py check --root "$d" --quiet >/dev/null 2>&1 || got=$((got+1)); done
+[ "$got" -eq 5 ] || { echo "lint: generators checker is inert — rejected $got of 5 bad fixtures"; fail=1; }
+python3 scripts/generators.py check --root "$gf/good" --quiet >/dev/null || { echo "lint: generators checker rejects the good fixture"; fail=1; }
+if ! out="$(python3 scripts/generators.py check --quiet)"; then
+  echo "$out" | sed 's/^/lint: /'; fail=1
+fi
+
+# The PM-approval guard proves itself, and the shared script library must compile.
 node scripts/pm-approved-guard.cjs --self-test >/dev/null || { echo "lint: pm-approved guard is inert or wrong"; fail=1; }
-for f in scripts/score_lib.py scripts/score_ci_health.py scripts/score_doc_drift.py scripts/trial_health.py; do
+for f in scripts/score_lib.py scripts/generators.py; do
   python3 -m py_compile "$f" 2>/dev/null || { echo "lint: $f does not compile"; fail=1; }
 done
 
