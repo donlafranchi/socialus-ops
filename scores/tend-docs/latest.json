@@ -1,18 +1,21 @@
 {
- "as_of": "2026-12-04",
- "docs": 481,
- "in_scope": 177,
+ "as_of": "2026-12-11",
+ "docs": 393,
+ "in_scope": 89,
  "duplicates": 0,
- "unreferenced": 1,
- "superseded": 3,
- "undated": 80,
- "non_conforming": 107,
- "empty": 1,
- "broken_links": 0,
- "derivable": 1,
- "hand_written_share": 0.83,
+ "unreferenced": 4,
+ "superseded": 0,
+ "undated": 39,
+ "non_conforming": 51,
+ "empty": 0,
+ "broken_links": 1,
+ "derivable": 0,
+ "hand_written_share": 0.61,
  "unreferenced_list": [
-  "socialus-plan/planning/briefs/local-tip-2026-11-24.md"
+  "socialus-plan/handoff/launch-report-private-2026-10-16.md",
+  "socialus-plan/handoff/launch-report-private-2026-10-23.md",
+  "socialus-ops/operations/go-live-paid-tools.md",
+  "skills/build-ticket/templates/ticket.md"
  ],
  "near": []
 }
